@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Operación Estructural</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: juego de campo para estudiantes: claro, enérgico, sin adornos inútiles
+   IDEA: una hoja de mapeo geológico convertida en tablero cooperativo de seguridad de tajo
+   PICTURE: el tablero: afloramientos, caminos, conos de riesgo, peones y campamentos
+   COLOUR and TYPE: suelo arena de mapa; rojo fallas, ocre pliegues, azul medidas; Barlow Condensed + Barlow
+   LAYOUT: tablero primero, panel de turno al lado (escritorio) o debajo (celular) */
+:root{color-scheme:light dark;--bg:light-dark(#e6dcc6,#13161b);--card:light-dark(#fbf8f1,#1d222a);--ink:light-dark(#1f2328,#ece7dd);--mute:light-dark(#5e5a50,#a7a194);--line:light-dark(#cfc3a8,#333a45);--map:light-dark(#f3ead6,#191e25);--road:light-dark(#62666c,#4d5763);--zf:light-dark(#cf3f35,#ff6b5e);--zp:light-dark(#c4860f,#f2b84b);--zm:light-dark(#2d68b0,#6aa6ff);--ok:light-dark(#1d7a4c,#5fd39a);--bad:light-dark(#b8322a,#ff7a70)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Barlow Condensed','Arial Narrow',Barlow,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px max(3vw,12px);max-width:1240px;margin:0 auto}
+header h1{font-size:30px;flex:1 1 200px}@media(max-width:600px){header h1{flex-basis:100%}header .btn{flex:1;padding:0 8px;white-space:nowrap}}header h1 small{display:block;font:500 14px Barlow,sans-serif;color:var(--mute)}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 15px Barlow,sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:left}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}.btn:disabled{opacity:.4;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--zm);outline-offset:2px}
+.wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;padding:0 max(3vw,12px) 28px;max-width:1240px;margin:0 auto;align-items:start}
+@media(max-width:780px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.board{background:var(--map);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 10px 30px -18px #0007}
+.board svg{display:block;width:100%;height:auto;max-height:82vh;margin:auto}
+.strip{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--card)}
+.who{display:flex;align-items:center;gap:8px;font:700 20px 'Barlow Condensed',sans-serif;flex:1 1 150px}
+.dot{width:14px;height:14px;border-radius:50%;flex:none;border:2px solid #fff;box-shadow:0 0 0 1px #0004}
+.acts{display:flex;gap:4px}.acts i{width:12px;height:12px;border-radius:3px;background:var(--ink);opacity:.18}.acts i.on{opacity:1}
+.panel{display:flex;flex-direction:column;gap:12px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.box h2{font-size:22px;margin-bottom:8px}
+.lbl{font-size:13px;color:var(--mute)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stat b{display:block;font:700 26px 'Barlow Condensed',sans-serif}
+.meter{display:flex;gap:3px;margin-top:4px}.meter i{flex:1;height:8px;border-radius:2px;background:var(--line)}.meter i.on{background:var(--bad)}
+.certs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cert{border-radius:10px;padding:8px;border:2px dashed var(--line);font:600 14px/1.2 Barlow,sans-serif;text-align:center;color:var(--mute)}
+.cert.on{border-style:solid;color:#fff}
+.hand{display:flex;flex-wrap:wrap;gap:8px}
+.card{min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--map);color:var(--ink);padding:6px 10px 6px 12px;font:600 14px/1.15 Barlow,sans-serif;cursor:pointer;text-align:left;border-left:6px solid;display:flex;flex-direction:column;justify-content:center}
+.card small{font-weight:500;color:var(--mute);font-size:12px}
+.zf{fill:var(--zf)}.zp{fill:var(--zp)}.zm{fill:var(--zm)}
+.bF{border-color:var(--zf)}.bP{border-color:var(--zp)}.bM{border-color:var(--zm)}
+.gF{background:var(--zf)}.gP{background:var(--zp)}.gM{background:var(--zm)}
+.cF{color:var(--zf)}.cP{color:var(--zp)}.cM{color:var(--zm)}
+.others{display:grid;gap:8px;font-size:14px}
+.log{font-size:14px;margin:0;padding-left:18px;color:var(--mute)}.log li.bad{color:var(--bad)}.log li.ok{color:var(--ok)}
+.ov{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;justify-content:center;z-index:10;padding:10px}
+.ov.on{display:flex}@media(min-width:700px){.ov{align-items:center}}
+.sheet{background:var(--card);width:100%;max-width:540px;max-height:90vh;overflow:auto;border-radius:18px;padding:20px;position:relative;animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(24px);opacity:0}}@media(prefers-reduced-motion:reduce){.sheet{animation:none}.pulse{animation:none!important}}
+.sheet h3{font-size:30px;margin:4px 0 8px}.sheet p{margin:8px 0}
+.x{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:0;background:transparent;color:var(--ink);font-size:24px;cursor:pointer}
+.tag{display:inline-block;font:600 13px Barlow,sans-serif;color:#fff;border-radius:6px;padding:2px 8px}
+.list{display:grid;gap:8px;margin-top:12px}.list .btn{width:100%;justify-content:space-between}
+.list .btn span{font-weight:500;color:var(--mute);font-size:13px;flex:none}
+.opt{width:100%;min-height:48px;text-align:left;padding:10px 14px;border-radius:10px;border:2px solid var(--line);background:var(--map);color:var(--ink);font:500 16px/1.3 Barlow,sans-serif;cursor:pointer}
+.opt.good{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,transparent)}.opt.wrong{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 15%,transparent)}
+.fb{margin-top:12px;padding:12px;border-radius:10px;background:var(--map)}
+.fb b.ok{color:var(--ok)}.fb b.bad{color:var(--bad)}
+.field{display:grid;gap:4px;margin:10px 0}.field input,.field select{min-height:44px;font:16px Barlow,sans-serif;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--map);color:var(--ink)}
+.seg{display:flex;gap:6px;flex-wrap:wrap}.seg .btn[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.rules{padding-left:18px}.rules li{margin:6px 0}
+.qr{background:#fff;padding:14px;border-radius:12px;width:min(320px,80vw);margin:10px auto}.qr svg{display:block;width:100%;height:auto}
+.url{font-size:13px;word-break:break-all;color:var(--mute);text-align:center}
+.pulse{animation:pl 1.4s ease-in-out infinite}@keyframes pl{50%{opacity:.25}}
+.review{display:grid;gap:10px;margin-top:10px}.review div{background:var(--map);border-radius:10px;padding:10px;font-size:14px}
+</style></head><body>
+<header><h1>Operación Estructural<small>Juego cooperativo de geología estructural · 2–4 jugadores · un dispositivo por grupo</small></h1>
+<button class="btn" data-a="rules">Cómo jugar</button><button class="btn" data-a="qr">QR</button><button class="btn" data-a="newgame">Nueva partida</button></header>
+<main class="wrap">
+<section class="board"><div class="strip" id="strip"></div><div id="map"></div></section>
+<aside class="panel" id="panel"></aside>
+</main>
+<div class="ov" id="ov"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<script>
+{
+const QR_URL='https://fabriziorabarca.github.io/classic-tracker/operacion-estructural/';
+const QR_SVG='<svg viewBox="0 0 45 45" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect width="45" height="45" fill="#fff"/><path d="M4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM14 4h1v1h-1zM16 4h1v1h-1zM17 4h1v1h-1zM19 4h1v1h-1zM20 4h1v1h-1zM21 4h1v1h-1zM23 4h1v1h-1zM24 4h1v1h-1zM26 4h1v1h-1zM27 4h1v1h-1zM30 4h1v1h-1zM31 4h1v1h-1zM32 4h1v1h-1zM34 4h1v1h-1zM35 4h1v1h-1zM36 4h1v1h-1zM37 4h1v1h-1zM38 4h1v1h-1zM39 4h1v1h-1zM40 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM13 5h1v1h-1zM14 5h1v1h-1zM15 5h1v1h-1zM16 5h1v1h-1zM21 5h1v1h-1zM23 5h1v1h-1zM25 5h1v1h-1zM26 5h1v1h-1zM28 5h1v1h-1zM32 5h1v1h-1zM34 5h1v1h-1zM40 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM14 6h1v1h-1zM17 6h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM20 6h1v1h-1zM21 6h1v1h-1zM22 6h1v1h-1zM25 6h1v1h-1zM27 6h1v1h-1zM28 6h1v1h-1zM30 6h1v1h-1zM34 6h1v1h-1zM36 6h1v1h-1zM37 6h1v1h-1zM38 6h1v1h-1zM40 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM16 7h1v1h-1zM18 7h1v1h-1zM20 7h1v1h-1zM22 7h1v1h-1zM27 7h1v1h-1zM29 7h1v1h-1zM30 7h1v1h-1zM32 7h1v1h-1zM34 7h1v1h-1zM36 7h1v1h-1zM37 7h1v1h-1zM38 7h1v1h-1zM40 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM12 8h1v1h-1zM13 8h1v1h-1zM15 8h1v1h-1zM16 8h1v1h-1zM19 8h1v1h-1zM21 8h1v1h-1zM22 8h1v1h-1zM24 8h1v1h-1zM27 8h1v1h-1zM31 8h1v1h-1zM32 8h1v1h-1zM34 8h1v1h-1zM36 8h1v1h-1zM37 8h1v1h-1zM38 8h1v1h-1zM40 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM16 9h1v1h-1zM19 9h1v1h-1zM21 9h1v1h-1zM23 9h1v1h-1zM26 9h1v1h-1zM28 9h1v1h-1zM32 9h1v1h-1zM34 9h1v1h-1zM40 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM28 10h1v1h-1zM30 10h1v1h-1zM32 10h1v1h-1zM34 10h1v1h-1zM35 10h1v1h-1zM36 10h1v1h-1zM37 10h1v1h-1zM38 10h1v1h-1zM39 10h1v1h-1zM40 10h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1zM17 11h1v1h-1zM20 11h1v1h-1zM23 11h1v1h-1zM24 11h1v1h-1zM25 11h1v1h-1zM28 11h1v1h-1zM31 11h1v1h-1zM32 11h1v1h-1zM4 12h1v1h-1zM8 12h1v1h-1zM10 12h1v1h-1zM11 12h1v1h-1zM12 12h1v1h-1zM14 12h1v1h-1zM16 12h1v1h-1zM17 12h1v1h-1zM20 12h1v1h-1zM24 12h1v1h-1zM25 12h1v1h-1zM26 12h1v1h-1zM27 12h1v1h-1zM30 12h1v1h-1zM31 12h1v1h-1zM33 12h1v1h-1zM34 12h1v1h-1zM35 12h1v1h-1zM36 12h1v1h-1zM37 12h1v1h-1zM40 12h1v1h-1zM4 13h1v1h-1zM5 13h1v1h-1zM6 13h1v1h-1zM8 13h1v1h-1zM11 13h1v1h-1zM14 13h1v1h-1zM15 13h1v1h-1zM16 13h1v1h-1zM22 13h1v1h-1zM23 13h1v1h-1zM25 13h1v1h-1zM26 13h1v1h-1zM27 13h1v1h-1zM29 13h1v1h-1zM30 13h1v1h-1zM31 13h1v1h-1zM32 13h1v1h-1zM33 13h1v1h-1zM36 13h1v1h-1zM39 13h1v1h-1zM5 14h1v1h-1zM10 14h1v1h-1zM11 14h1v1h-1zM12 14h1v1h-1zM14 14h1v1h-1zM17 14h1v1h-1zM18 14h1v1h-1zM19 14h1v1h-1zM23 14h1v1h-1zM25 14h1v1h-1zM26 14h1v1h-1zM27 14h1v1h-1zM28 14h1v1h-1zM29 14h1v1h-1zM31 14h1v1h-1zM35 14h1v1h-1zM36 14h1v1h-1zM38 14h1v1h-1zM4 15h1v1h-1zM5 15h1v1h-1zM7 15h1v1h-1zM8 15h1v1h-1zM9 15h1v1h-1zM11 15h1v1h-1zM12 15h1v1h-1zM14 15h1v1h-1zM16 15h1v1h-1zM17 15h1v1h-1zM18 15h1v1h-1zM19 15h1v1h-1zM20 15h1v1h-1zM21 15h1v1h-1zM22 15h1v1h-1zM23 15h1v1h-1zM24 15h1v1h-1zM25 15h1v1h-1zM31 15h1v1h-1zM32 15h1v1h-1zM33 15h1v1h-1zM34 15h1v1h-1zM35 15h1v1h-1zM36 15h1v1h-1zM38 15h1v1h-1zM39 15h1v1h-1zM4 16h1v1h-1zM7 16h1v1h-1zM9 16h1v1h-1zM10 16h1v1h-1zM11 16h1v1h-1zM15 16h1v1h-1zM21 16h1v1h-1zM24 16h1v1h-1zM25 16h1v1h-1zM26 16h1v1h-1zM28 16h1v1h-1zM31 16h1v1h-1zM33 16h1v1h-1zM34 16h1v1h-1zM35 16h1v1h-1zM38 16h1v1h-1zM39 16h1v1h-1zM40 16h1v1h-1zM6 17h1v1h-1zM7 17h1v1h-1zM9 17h1v1h-1zM12 17h1v1h-1zM13 17h1v1h-1zM15 17h1v1h-1zM17 17h1v1h-1zM18 17h1v1h-1zM19 17h1v1h-1zM22 17h1v1h-1zM26 17h1v1h-1zM27 17h1v1h-1zM28 17h1v1h-1zM30 17h1v1h-1zM31 17h1v1h-1zM32 17h1v1h-1zM36 17h1v1h-1zM37 17h1v1h-1zM4 18h1v1h-1zM6 18h1v1h-1zM7 18h1v1h-1zM8 18h1v1h-1zM10 18h1v1h-1zM11 18h1v1h-1zM13 18h1v1h-1zM16 18h1v1h-1zM19 18h1v1h-1zM21 18h1v1h-1zM24 18h1v1h-1zM26 18h1v1h-1zM27 18h1v1h-1zM28 18h1v1h-1zM30 18h1v1h-1zM31 18h1v1h-1zM32 18h1v1h-1zM33 18h1v1h-1zM35 18h1v1h-1zM36 18h1v1h-1zM37 18h1v1h-1zM38 18h1v1h-1zM5 19h1v1h-1zM7 19h1v1h-1zM12 19h1v1h-1zM13 19h1v1h-1zM15 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM20 19h1v1h-1zM21 19h1v1h-1zM22 19h1v1h-1zM25 19h1v1h-1zM26 19h1v1h-1zM27 19h1v1h-1zM30 19h1v1h-1zM32 19h1v1h-1zM33 19h1v1h-1zM35 19h1v1h-1zM36 19h1v1h-1zM38 19h1v1h-1zM39 19h1v1h-1zM40 19h1v1h-1zM6 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM13 20h1v1h-1zM14 20h1v1h-1zM15 20h1v1h-1zM18 20h1v1h-1zM22 20h1v1h-1zM25 20h1v1h-1zM26 20h1v1h-1zM28 20h1v1h-1zM31 20h1v1h-1zM33 20h1v1h-1zM34 20h1v1h-1zM35 20h1v1h-1zM37 20h1v1h-1zM38 20h1v1h-1zM40 20h1v1h-1zM4 21h1v1h-1zM5 21h1v1h-1zM6 21h1v1h-1zM7 21h1v1h-1zM8 21h1v1h-1zM13 21h1v1h-1zM14 21h1v1h-1zM15 21h1v1h-1zM16 21h1v1h-1zM20 21h1v1h-1zM21 21h1v1h-1zM23 21h1v1h-1zM24 21h1v1h-1zM27 21h1v1h-1zM29 21h1v1h-1zM30 21h1v1h-1zM31 21h1v1h-1zM32 21h1v1h-1zM36 21h1v1h-1zM39 21h1v1h-1zM5 22h1v1h-1zM7 22h1v1h-1zM8 22h1v1h-1zM10 22h1v1h-1zM11 22h1v1h-1zM12 22h1v1h-1zM13 22h1v1h-1zM14 22h1v1h-1zM15 22h1v1h-1zM17 22h1v1h-1zM20 22h1v1h-1zM21 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM25 22h1v1h-1zM27 22h1v1h-1zM28 22h1v1h-1zM31 22h1v1h-1zM33 22h1v1h-1zM35 22h1v1h-1zM36 22h1v1h-1zM4 23h1v1h-1zM5 23h1v1h-1zM21 23h1v1h-1zM25 23h1v1h-1zM26 23h1v1h-1zM27 23h1v1h-1zM28 23h1v1h-1zM30 23h1v1h-1zM32 23h1v1h-1zM35 23h1v1h-1zM36 23h1v1h-1zM38 23h1v1h-1zM39 23h1v1h-1zM4 24h1v1h-1zM5 24h1v1h-1zM7 24h1v1h-1zM10 24h1v1h-1zM11 24h1v1h-1zM12 24h1v1h-1zM13 24h1v1h-1zM14 24h1v1h-1zM15 24h1v1h-1zM19 24h1v1h-1zM21 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM25 24h1v1h-1zM26 24h1v1h-1zM28 24h1v1h-1zM32 24h1v1h-1zM33 24h1v1h-1zM34 24h1v1h-1zM35 24h1v1h-1zM38 24h1v1h-1zM7 25h1v1h-1zM8 25h1v1h-1zM16 25h1v1h-1zM18 25h1v1h-1zM19 25h1v1h-1zM20 25h1v1h-1zM21 25h1v1h-1zM22 25h1v1h-1zM27 25h1v1h-1zM29 25h1v1h-1zM30 25h1v1h-1zM31 25h1v1h-1zM32 25h1v1h-1zM35 25h1v1h-1zM36 25h1v1h-1zM39 25h1v1h-1zM5 26h1v1h-1zM6 26h1v1h-1zM7 26h1v1h-1zM8 26h1v1h-1zM10 26h1v1h-1zM11 26h1v1h-1zM12 26h1v1h-1zM18 26h1v1h-1zM19 26h1v1h-1zM22 26h1v1h-1zM25 26h1v1h-1zM26 26h1v1h-1zM27 26h1v1h-1zM28 26h1v1h-1zM30 26h1v1h-1zM31 26h1v1h-1zM35 26h1v1h-1zM36 26h1v1h-1zM37 26h1v1h-1zM38 26h1v1h-1zM7 27h1v1h-1zM8 27h1v1h-1zM9 27h1v1h-1zM11 27h1v1h-1zM12 27h1v1h-1zM14 27h1v1h-1zM16 27h1v1h-1zM17 27h1v1h-1zM19 27h1v1h-1zM20 27h1v1h-1zM23 27h1v1h-1zM24 27h1v1h-1zM25 27h1v1h-1zM30 27h1v1h-1zM31 27h1v1h-1zM32 27h1v1h-1zM35 27h1v1h-1zM36 27h1v1h-1zM38 27h1v1h-1zM39 27h1v1h-1zM4 28h1v1h-1zM6 28h1v1h-1zM7 28h1v1h-1zM8 28h1v1h-1zM10 28h1v1h-1zM14 28h1v1h-1zM15 28h1v1h-1zM17 28h1v1h-1zM19 28h1v1h-1zM20 28h1v1h-1zM24 28h1v1h-1zM25 28h1v1h-1zM26 28h1v1h-1zM31 28h1v1h-1zM33 28h1v1h-1zM34 28h1v1h-1zM35 28h1v1h-1zM37 28h1v1h-1zM38 28h1v1h-1zM39 28h1v1h-1zM40 28h1v1h-1zM4 29h1v1h-1zM5 29h1v1h-1zM6 29h1v1h-1zM9 29h1v1h-1zM11 29h1v1h-1zM12 29h1v1h-1zM14 29h1v1h-1zM16 29h1v1h-1zM18 29h1v1h-1zM22 29h1v1h-1zM23 29h1v1h-1zM25 29h1v1h-1zM27 29h1v1h-1zM29 29h1v1h-1zM31 29h1v1h-1zM32 29h1v1h-1zM33 29h1v1h-1zM35 29h1v1h-1zM36 29h1v1h-1zM38 29h1v1h-1zM6 30h1v1h-1zM7 30h1v1h-1zM8 30h1v1h-1zM9 30h1v1h-1zM10 30h1v1h-1zM12 30h1v1h-1zM13 30h1v1h-1zM14 30h1v1h-1zM15 30h1v1h-1zM17 30h1v1h-1zM19 30h1v1h-1zM21 30h1v1h-1zM23 30h1v1h-1zM25 30h1v1h-1zM26 30h1v1h-1zM27 30h1v1h-1zM29 30h1v1h-1zM31 30h1v1h-1zM33 30h1v1h-1zM36 30h1v1h-1zM7 31h1v1h-1zM13 31h1v1h-1zM15 31h1v1h-1zM16 31h1v1h-1zM17 31h1v1h-1zM19 31h1v1h-1zM20 31h1v1h-1zM21 31h1v1h-1zM22 31h1v1h-1zM23 31h1v1h-1zM24 31h1v1h-1zM25 31h1v1h-1zM26 31h1v1h-1zM31 31h1v1h-1zM32 31h1v1h-1zM33 31h1v1h-1zM34 31h1v1h-1zM38 31h1v1h-1zM39 31h1v1h-1zM4 32h1v1h-1zM5 32h1v1h-1zM7 32h1v1h-1zM9 32h1v1h-1zM10 32h1v1h-1zM12 32h1v1h-1zM13 32h1v1h-1zM17 32h1v1h-1zM18 32h1v1h-1zM21 32h1v1h-1zM24 32h1v1h-1zM25 32h1v1h-1zM26 32h1v1h-1zM28 32h1v1h-1zM32 32h1v1h-1zM33 32h1v1h-1zM34 32h1v1h-1zM35 32h1v1h-1zM36 32h1v1h-1zM38 32h1v1h-1zM12 33h1v1h-1zM13 33h1v1h-1zM16 33h1v1h-1zM17 33h1v1h-1zM19 33h1v1h-1zM20 33h1v1h-1zM24 33h1v1h-1zM25 33h1v1h-1zM26 33h1v1h-1zM27 33h1v1h-1zM29 33h1v1h-1zM30 33h1v1h-1zM32 33h1v1h-1zM36 33h1v1h-1zM39 33h1v1h-1zM4 34h1v1h-1zM5 34h1v1h-1zM6 34h1v1h-1zM7 34h1v1h-1zM8 34h1v1h-1zM9 34h1v1h-1zM10 34h1v1h-1zM12 34h1v1h-1zM13 34h1v1h-1zM15 34h1v1h-1zM16 34h1v1h-1zM18 34h1v1h-1zM19 34h1v1h-1zM21 34h1v1h-1zM25 34h1v1h-1zM27 34h1v1h-1zM29 34h1v1h-1zM32 34h1v1h-1zM34 34h1v1h-1zM36 34h1v1h-1zM4 35h1v1h-1zM10 35h1v1h-1zM16 35h1v1h-1zM20 35h1v1h-1zM21 35h1v1h-1zM22 35h1v1h-1zM23 35h1v1h-1zM25 35h1v1h-1zM26 35h1v1h-1zM30 35h1v1h-1zM32 35h1v1h-1zM36 35h1v1h-1zM37 35h1v1h-1zM38 35h1v1h-1zM4 36h1v1h-1zM6 36h1v1h-1zM7 36h1v1h-1zM8 36h1v1h-1zM10 36h1v1h-1zM12 36h1v1h-1zM13 36h1v1h-1zM22 36h1v1h-1zM23 36h1v1h-1zM24 36h1v1h-1zM25 36h1v1h-1zM32 36h1v1h-1zM33 36h1v1h-1zM34 36h1v1h-1zM35 36h1v1h-1zM36 36h1v1h-1zM37 36h1v1h-1zM38 36h1v1h-1zM39 36h1v1h-1zM4 37h1v1h-1zM6 37h1v1h-1zM7 37h1v1h-1zM8 37h1v1h-1zM10 37h1v1h-1zM13 37h1v1h-1zM14 37h1v1h-1zM18 37h1v1h-1zM20 37h1v1h-1zM23 37h1v1h-1zM24 37h1v1h-1zM27 37h1v1h-1zM29 37h1v1h-1zM32 37h1v1h-1zM33 37h1v1h-1zM34 37h1v1h-1zM35 37h1v1h-1zM37 37h1v1h-1zM40 37h1v1h-1zM4 38h1v1h-1zM6 38h1v1h-1zM7 38h1v1h-1zM8 38h1v1h-1zM10 38h1v1h-1zM13 38h1v1h-1zM14 38h1v1h-1zM17 38h1v1h-1zM18 38h1v1h-1zM20 38h1v1h-1zM24 38h1v1h-1zM25 38h1v1h-1zM27 38h1v1h-1zM31 38h1v1h-1zM32 38h1v1h-1zM34 38h1v1h-1zM38 38h1v1h-1zM4 39h1v1h-1zM10 39h1v1h-1zM15 39h1v1h-1zM18 39h1v1h-1zM21 39h1v1h-1zM22 39h1v1h-1zM23 39h1v1h-1zM24 39h1v1h-1zM25 39h1v1h-1zM27 39h1v1h-1zM28 39h1v1h-1zM30 39h1v1h-1zM31 39h1v1h-1zM33 39h1v1h-1zM36 39h1v1h-1zM38 39h1v1h-1zM39 39h1v1h-1zM4 40h1v1h-1zM5 40h1v1h-1zM6 40h1v1h-1zM7 40h1v1h-1zM8 40h1v1h-1zM9 40h1v1h-1zM10 40h1v1h-1zM12 40h1v1h-1zM14 40h1v1h-1zM16 40h1v1h-1zM17 40h1v1h-1zM19 40h1v1h-1zM20 40h1v1h-1zM21 40h1v1h-1zM24 40h1v1h-1zM25 40h1v1h-1zM26 40h1v1h-1zM31 40h1v1h-1zM35 40h1v1h-1zM37 40h1v1h-1zM38 40h1v1h-1zM39 40h1v1h-1zM40 40h1v1h-1z" fill="#000"/></svg>';
+const Z={F:{n:'Fallas y fracturas',k:'zf'},P:{n:'Pliegues',k:'zp'},M:{n:'Medidas y estereografía',k:'zm'}};
+const ST=[
+['F1','F','Falla normal','Falla normal',55,45,'El bloque techo desciende respecto al bloque piso. Se asocia a extensión: σ1 vertical (Anderson).'],
+['F2','F','Falla inversa','Falla inversa',180,35,'El bloque techo asciende respecto al bloque piso. Se forma por compresión horizontal: σ3 vertical.'],
+['F3','F','Falla de rumbo','Falla de rumbo (transcurrente)',305,48,'Desplazamiento horizontal paralelo al rumbo del plano; puede ser dextral o sinestral. σ2 vertical.'],
+['F4','F','Cabalgamiento','Cabalgamiento',65,120,'Falla inversa de bajo ángulo que monta unidades más antiguas sobre más jóvenes.'],
+['F5','F','Brecha de falla','Brecha de falla',185,112,'Roca de falla de régimen frágil formada por fragmentos angulosos. Su contraparte dúctil es la milonita.'],
+['F6','F','Diaclasas','Familias de diaclasas',295,125,'Fracturas sin desplazamiento apreciable paralelo a su plano. Se agrupan en familias de orientación similar.'],
+['P1','P','Anticlinal','Anticlinal',55,195,'Pliegue con las rocas más antiguas en el núcleo. Si no está invertido, es convexo hacia arriba.'],
+['P2','P','Sinclinal','Sinclinal (campamento inicial)',175,190,'Pliegue con las rocas más jóvenes en el núcleo. Si no está invertido, es cóncavo hacia arriba.'],
+['P3','P','Recumbente','Pliegue recumbente',305,200,'Plano axial aproximadamente horizontal; uno de los flancos queda invertido.'],
+['P4','P','Monoclinal','Monoclinal',65,270,'Flexión en escalón: capas horizontales o poco inclinadas con un tramo de mayor buzamiento.'],
+['P5','P','Domo','Domo',180,262,'Capas que buzan hacia afuera en todas direcciones; las rocas más antiguas afloran al centro.'],
+['P6','P','Cubeta','Cubeta',300,275,'Capas que buzan hacia el centro en todas direcciones; las rocas más jóvenes afloran al centro.'],
+['M1','M','Brújula Brunton','Brújula Brunton',55,350,'Mide rumbo y dirección de buzamiento; con su clinómetro, el buzamiento. Antes se ajusta la declinación magnética local.'],
+['M2','M','Rumbo/buzam.','Rumbo y buzamiento',180,345,'Rumbo: dirección de la horizontal contenida en el plano. Buzamiento: ángulo del plano con la horizontal, medido perpendicular al rumbo.'],
+['M3','M','Dir. buzamiento','Dirección de buzamiento',305,352,'Azimut hacia el que buza el plano; forma 90° con el rumbo. Notación dirección/buzamiento, p. ej. 120/45.'],
+['M4','M','Red de Schmidt','Red de Schmidt',65,425,'Proyección equiárea (Lambert), útil para contar densidades de polos. La red de Wulff es equiangular.'],
+['M5','M','Polo del plano','Polo del plano',185,418,'Proyección de la normal al plano. Su inmersión es 90° menos el buzamiento del plano.'],
+['M6','M','Lineación','Lineación',300,430,'Elemento lineal descrito por tendencia e inmersión; sobre un plano, también por su cabeceo (rake).']
+].map(([id,z,s,n,x,y,i])=>({id,z,s,n,x,y,i}));
+const SM=Object.fromEntries(ST.map(s=>[s.id,s]));
+const ED='F1-F2 F2-F3 F1-F4 F2-F5 F3-F6 F4-F5 F5-F6 F1-F5 P1-P2 P2-P3 P1-P4 P2-P5 P3-P6 P4-P5 P5-P6 P3-P5 M1-M2 M2-M3 M1-M4 M2-M5 M3-M6 M4-M5 M5-M6 M1-M5 F4-P1 F5-P2 F6-P3 P4-M1 P5-M2 P6-M3 F6-P2 P4-M2'.split(' ').map(e=>e.split('-'));
+const ADJ={};ST.forEach(s=>ADJ[s.id]=[]);ED.forEach(([a,b])=>{ADJ[a].push(b);ADJ[b].push(a)});
+const Q={F:[
+['En una falla normal, el bloque techo se desplaza respecto al bloque piso…','Hacia abajo','Hacia arriba','Solo en horizontal','No se desplaza','La falla normal acomoda extensión: el bloque techo desciende a lo largo del plano.'],
+['Una falla inversa se forma típicamente bajo…','Compresión horizontal','Extensión horizontal','Carga litostática sin esfuerzo tectónico','Enfriamiento de lavas','Con σ1 horizontal y σ3 vertical el bloque techo sube: falla inversa (Anderson).'],
+['Según Anderson, en el régimen de fallas normales el esfuerzo principal máximo σ1 es…','Vertical','Horizontal y paralelo al rumbo','Horizontal y perpendicular al rumbo','Nulo','En extensión el peso de la columna de roca es σ1, vertical; σ3 es horizontal.'],
+['En una falla de rumbo el desplazamiento es principalmente…','Horizontal, paralelo al rumbo del plano','Vertical, paralelo al buzamiento','Perpendicular al plano de falla','Rotacional alrededor de un eje vertical','La falla de rumbo (transcurrente) mueve los bloques en horizontal a lo largo del rumbo.'],
+['Un cabalgamiento es…','Una falla inversa de bajo ángulo','Una falla normal de alto ángulo','Una diaclasa de tracción','Un pliegue volcado','El cabalgamiento es una falla inversa de bajo buzamiento que superpone rocas antiguas sobre jóvenes.'],
+['Estás parado en un bloque de una falla de rumbo y ves que el bloque de enfrente se movió a tu derecha. La falla es…','Dextral','Sinestral','Normal','Inversa','El criterio no depende del lado en que te pares: si el bloque opuesto se movió a la derecha, es dextral.'],
+['¿Qué distingue a una diaclasa de una falla?','No tiene desplazamiento apreciable paralelo a su plano','Siempre es vertical','Solo se forma en rocas sedimentarias','Siempre está rellena de cuarzo','La diaclasa es una fractura sin desplazamiento de cizalla apreciable; la falla sí lo tiene.'],
+['Las estrías sobre un espejo de falla indican…','La dirección del movimiento de la falla','La edad de la falla','La temperatura de formación','El rumbo regional de las capas','Las estrías (slickenlines) se alinean con la dirección de deslizamiento sobre el plano.'],
+['¿Qué roca de falla se forma en régimen frágil y está compuesta por fragmentos angulosos?','Brecha de falla','Milonita','Gneis','Conglomerado','La brecha de falla es frágil; la milonita es producto de cizalla dúctil a mayor profundidad.'],
+['Una milonita es indicador de…','Una zona de cizalla dúctil','Una fractura de tracción superficial','Una superficie de erosión','Un contacto sedimentario normal','Las milonitas se forman por deformación dúctil y reducción de grano en zonas de cizalla.'],
+['Un bloque hundido limitado por dos fallas normales se denomina…','Graben (fosa tectónica)','Horst (pilar)','Klippe','Anticlinal','El graben es el bloque hundido; el horst, el bloque levantado entre fallas normales.'],
+['La distancia entre dos puntos que estaban juntos antes del fallamiento, medida sobre el plano de falla, es el…','Desplazamiento (salto) neto','Salto vertical','Espaciado de diaclasas','Espesor estratigráfico','El desplazamiento neto es el vector completo de movimiento medido sobre el plano de falla.'],
+['En una falla no vertical, el bloque techo es el bloque…','Situado por encima del plano de falla','Situado por debajo del plano de falla','Que siempre se hunde','Más antiguo','Techo y piso se definen por posición respecto al plano, no por el sentido de movimiento.'],
+['Un grupo de diaclasas aproximadamente paralelas entre sí se denomina…','Familia (set) de diaclasas','Plano axial','Foliación','Estratificación cruzada','Una familia agrupa diaclasas de orientación similar; varias familias forman un sistema.'],
+['Las columnas prismáticas de muchos basaltos se deben a…','Diaclasas por contracción térmica al enfriarse','Fallas inversas','Plegamiento isoclinal','Erosión eólica','La disyunción columnar se forma cuando la lava se contrae al enfriarse.'],
+['¿Por qué importa mapear fallas y diaclasas antes de diseñar los taludes de un tajo?','Porque pueden definir bloques y cuñas inestables','Porque aumentan la ley del mineral','Porque eliminan el agua subterránea','Porque no influyen en la estabilidad','Las discontinuidades controlan los mecanismos de falla planar, en cuña y por volteo.'],
+['Una falla lístrica tiene un plano que…','Se curva, cóncavo hacia arriba, y se aplana en profundidad','Es perfectamente vertical','Se empina con la profundidad','Es horizontal en superficie','La geometría lístrica se aplana en profundidad y suele rotar el bloque techo.'],
+['Una falla oblicua es aquella que…','Combina componentes de rumbo y de buzamiento','No tiene desplazamiento','Solo se mueve en la vertical','Es paralela a la estratificación','En la falla oblicua el vector de desplazamiento tiene componente horizontal y vertical.']],
+P:[
+['Un anticlinal se define estratigráficamente como un pliegue con…','Las rocas más antiguas en el núcleo','Las rocas más jóvenes en el núcleo','Capas siempre horizontales','Un solo flanco','En el anticlinal el núcleo expone las capas más antiguas.'],
+['Un sinclinal tiene en su núcleo…','Las rocas más jóvenes','Las rocas más antiguas','Rocas ígneas siempre','Una falla normal','El sinclinal expone las capas más jóvenes en el núcleo.'],
+['La charnela de un pliegue es…','La zona de máxima curvatura','El flanco más largo','La capa más joven','La superficie de erosión','La charnela concentra la curvatura; los flancos son las partes menos curvas.'],
+['La superficie que une las líneas de charnela de capas sucesivas es…','El plano (superficie) axial','El plano de falla','El círculo primitivo','La estratificación','El plano axial divide el pliegue y une las charnelas de cada capa.'],
+['Un pliegue recumbente tiene…','El plano axial aproximadamente horizontal','El plano axial vertical','Flancos que no se tocan','Un eje vertical','En el recumbente el plano axial está casi horizontal y un flanco queda invertido.'],
+['En un pliegue volcado…','Ambos flancos buzan hacia el mismo lado y uno está invertido','Los flancos buzan en sentidos opuestos','El plano axial es vertical','No hay charnela','El pliegue volcado tiene un flanco invertido; ambos buzan en la misma dirección.'],
+['Un pliegue con flancos paralelos entre sí (ángulo entre flancos ≈ 0°) es…','Isoclinal','Abierto','Suave','Monoclinal','Según Fleuty, el ángulo interflancos de 0° define el pliegue isoclinal.'],
+['Según la clasificación de Fleuty, un pliegue con ángulo entre flancos de unos 100° es…','Abierto','Cerrado','Apretado','Isoclinal','Fleuty: suave 180–120°, abierto 120–70°, cerrado 70–30°, apretado menos de 30°.'],
+['Un monoclinal es…','Una flexión en escalón dentro de capas casi horizontales','Un pliegue con dos charnelas cerradas','Una falla inversa','Un domo alargado','El monoclinal tiene un solo tramo inclinado entre capas horizontales o de bajo buzamiento.'],
+['En un domo las capas…','Buzan hacia afuera en todas direcciones','Buzan hacia el centro','Son verticales','Están invertidas','El domo expone rocas más antiguas al centro y las capas buzan hacia afuera.'],
+['En una cubeta (cuenca estructural) afloran en el centro…','Las rocas más jóvenes','Las rocas más antiguas','Rocas metamórficas siempre','Fallas inversas','En la cubeta las capas buzan hacia el centro, donde quedan las más jóvenes.'],
+['El término antiforme se usa cuando…','El pliegue es convexo hacia arriba y no se conoce la edad de las capas','Las capas más antiguas están en el núcleo','El pliegue está fallado','El plano axial es horizontal','Antiforme describe solo la geometría; anticlinal requiere conocer la polaridad estratigráfica.'],
+['Un pliegue con inmersión (buzante) tiene…','El eje inclinado respecto a la horizontal','El plano axial horizontal','Flancos verticales','Solo un flanco','Si el eje del pliegue no es horizontal, el pliegue tiene inmersión y su traza en mapa se cierra.'],
+['En un pliegue paralelo (concéntrico) se mantiene constante…','El espesor de la capa medido perpendicular a ella','La forma de todas las capas','El espesor vertical','El ángulo entre flancos','En el pliegue paralelo el espesor ortogonal no cambia; en el similar lo que se repite es la forma.'],
+['En un mapa, un anticlinal sin inmersión erosionado muestra…','Capas repetidas simétricamente con las más antiguas al centro','Capas más jóvenes al centro','Una sola capa','Capas que terminan en una falla','La erosión del anticlinal expone su núcleo antiguo flanqueado por capas más jóvenes.'],
+['Los flancos de un pliegue son…','Las partes de menor curvatura a cada lado de la charnela','El punto más alto del pliegue','La superficie axial','Las fallas que lo cortan','Los flancos se extienden entre charnelas y son las zonas menos curvas.'],
+['¿Por qué las charnelas de anticlinales pueden concentrar mineralización?','Allí se abren espacios por dilatación donde precipitan fluidos','Porque son siempre más antiguas','Porque no tienen fracturas','Porque están siempre bajo el nivel freático','La dilatación en charnelas genera espacio abierto para vetas, p. ej. los saddle reefs.'],
+['La vergencia de un pliegue asimétrico indica…','Hacia dónde se inclina o vuelca el pliegue','La edad de las capas','El espesor de los flancos','La dirección del rumbo regional','La vergencia señala el sentido hacia el que se inclina el pliegue y orienta el transporte tectónico.']],
+M:[
+['El rumbo de un plano es…','La dirección de la línea horizontal contenida en el plano','El ángulo del plano con la horizontal','La dirección del norte magnético','La normal al plano','El rumbo es la intersección del plano con un plano horizontal.'],
+['El buzamiento se mide…','Perpendicular al rumbo, como ángulo con la horizontal','Paralelo al rumbo','Desde el norte en sentido horario','Siempre en el corte del talud','El buzamiento real es el ángulo máximo con la horizontal, perpendicular al rumbo.'],
+['Un plano tiene dirección de buzamiento 120°. Con la regla de la mano derecha, su rumbo es…','030°','210°','120°','300°','Regla de la mano derecha: la dirección de buzamiento es el rumbo + 90°, así que 120° − 90° = 030°.'],
+['El buzamiento aparente medido en un corte no perpendicular al rumbo es…','Menor o igual que el buzamiento real','Siempre mayor que el real','Igual al rumbo','Siempre 90°','Solo el corte perpendicular al rumbo muestra el buzamiento real, que es el máximo.'],
+['La red de Schmidt es una proyección…','De igual área','De igual ángulo','Cilíndrica','Cónica','La red de Schmidt (Lambert) conserva áreas; la de Wulff conserva ángulos.'],
+['El polo de un plano en el estereograma representa…','La recta normal al plano','El rumbo del plano','El plano horizontal','El norte geográfico','El polo es la proyección de la línea perpendicular al plano.'],
+['Un plano buza 30°. ¿Cuál es la inmersión de su polo?','60°','30°','90°','120°','El polo es perpendicular al plano: su inmersión es 90° − 30° = 60°.'],
+['En geología estructural se proyecta habitualmente sobre el hemisferio…','Inferior','Superior','Oriental','Occidental','La convención es la proyección en el hemisferio inferior.'],
+['Un plano vertical se proyecta en la falsilla como…','Una recta que pasa por el centro','El círculo primitivo','Un punto en el centro','Un círculo menor','El círculo máximo de un plano vertical es un diámetro de la red.'],
+['El polo de un plano horizontal se ubica…','En el centro de la red','Sobre el círculo primitivo','Fuera de la red','En el norte','La normal a un plano horizontal es vertical, y la vertical proyecta en el centro.'],
+['Una lineación se describe con…','Tendencia (trend) e inmersión (plunge)','Rumbo y buzamiento','Solo el azimut','Espesor y longitud','Las líneas se miden con su azimut de inmersión y el ángulo de inmersión.'],
+['El cabeceo (rake) de una lineación es…','El ángulo entre la lineación y la línea de rumbo, medido sobre el plano','El ángulo con la vertical','La distancia entre lineaciones','El azimut del polo','El rake se mide dentro del plano que contiene la lineación, desde la línea de rumbo.'],
+['Antes de medir con la brújula Brunton se debe ajustar…','La declinación magnética local','La altitud','La temperatura','La escala del mapa','Sin corregir la declinación, los azimuts quedan referidos al norte magnético y no al geográfico.'],
+['La notación N30°E/45°SE indica…','Rumbo N30°E y buzamiento de 45° hacia el SE','Rumbo N45°E y buzamiento de 30°','Dirección de buzamiento 30° y buzamiento 45°','Una lineación de 45° hacia el SE','Primero va el rumbo; luego el buzamiento y el cuadrante hacia el que buza.'],
+['El plano N30°E/45°SE en notación dirección de buzamiento/buzamiento es…','120/45','030/45','300/45','210/45','La dirección de buzamiento es perpendicular al rumbo y apunta al SE: 30° + 90° = 120°.'],
+['El rumbo N30°W expresado en azimut es…','330°','030°','300°','120°','N30°W está 30° al oeste del norte: 360° − 30° = 330°.'],
+['En el estereograma, la intersección de dos planos es…','El punto donde se cruzan sus círculos máximos','La recta que une sus polos','El centro de la red','El círculo primitivo','Ese punto representa la línea de intersección, clave para analizar cuñas en taludes.'],
+['Si los polos de la estratificación de un pliegue se ordenan en un círculo máximo (guirnalda), el polo de ese círculo es…','El eje del pliegue','El plano axial','El rumbo regional','El norte magnético','Es el principio del diagrama π: el eje del pliegue es perpendicular a la guirnalda de polos.'],
+['Una concentración de polos en un estereograma indica…','Una familia de discontinuidades con orientación preferente','Un error de medición','Que no hay fracturas','Un plano horizontal','Las agrupaciones de polos definen familias de diaclasas o estratificación.']]};
+const LV={intro:{n:'Introductorio',setup:[2,2,1,1],rates:[2,2,3,3],sis:2,cert:4,maxCol:5,sup:14},std:{n:'Estándar',setup:[3,2,2,1,1],rates:[2,3,3,4],sis:3,cert:5,maxCol:4,sup:12}};
+const PC=['#12a39a','#8a5cf6','#e8559a','#4b5563'];
+const KEY='opest-v1';
+const $=id=>document.getElementById(id);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+let S=null,pend=null,locked=false,setupN=3,setupLv='intro',flash=[];
+const cp=()=>S.players[S.cur];
+const L=()=>LV[S.lv];
+const rate=()=>L().rates[Math.min(S.ri,L().rates.length-1)];
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function log(t,c=''){S.log.unshift([t,c]);S.log.length=Math.min(S.log.length,40)}
+
+function newGame(names,lv){
+  const l=LV[lv];
+  S={lv,players:names.map((n,i)=>({n,c:PC[i],pos:'P2',hand:[]})),cur:0,act:4,shared:0,cones:{},sup:{F:l.sup,P:l.sup,M:l.sup},bases:['P2'],certs:{F:0,P:0,M:0},kd:[],kx:[],fd:shuf(ST.map(s=>s.id)),fx:[],ri:0,col:0,turn:1,ok:0,bad:0,miss:[],log:[],over:null,qp:{F:[],P:[],M:[]}};
+  ST.forEach(s=>S.cones[s.id]=0);
+  l.setup.forEach(n=>{const s=S.fd.pop();S.fx.push(s);place(s,n,new Set())});
+  const k=shuf(ST.flatMap(s=>[s.id,s.id])),deal={2:4,3:3,4:2}[names.length];
+  S.players.forEach(p=>{for(let i=0;i<deal;i++)p.hand.push(k.pop())});
+  const piles=Array.from({length:l.sis},()=>[]);k.forEach((c,i)=>piles[i%l.sis].push(c));
+  S.kd=piles.flatMap(p=>shuf(p.concat('SISMO')));
+  log('Comienza la campaña de mapeo. Campamento base en el Sinclinal.');
+  save();render();
+}
+function place(sid,n,chain){
+  const z=SM[sid].z;
+  for(let k=0;k<n;k++){
+    if(S.over)return;
+    if(S.cones[sid]>=3){colapso(sid,chain);return}
+    if(S.sup[z]<=0){lose(`Se agotaron los conos de ${Z[z].n}: la zona quedó fuera de control.`);return}
+    S.cones[sid]++;S.sup[z]--;
+  }
+}
+function colapso(sid,chain){
+  if(chain.has(sid))return;chain.add(sid);S.col++;flash.push(sid);
+  log(`¡Colapso en ${SM[sid].n}! Propaga riesgo a casillas vecinas.`,'bad');
+  if(S.col>=L().maxCol){lose(`Se produjeron ${S.col} colapsos: el talud del tajo falló.`);return}
+  ADJ[sid].forEach(nb=>place(nb,1,chain));
+}
+function unplace(sid,n){const z=SM[sid].z;n=Math.min(n,S.cones[sid]);S.cones[sid]-=n;S.sup[z]+=n;return n}
+function lose(r){if(S.over)return;S.over={win:false,r};log(r,'bad')}
+function spend(){S.act--;save();render();if(S.over)return showEnd();if(S.act<=0)setTimeout(endTurn,250)}
+function disc(p,c){p.hand.splice(p.hand.indexOf(c),1);S.kx.push(c)}
+
+function endTurn(){
+  if(!S||S.over)return;closeModal(true);
+  const p=cp(),got=[],sis=[];
+  for(let k=0;k<2;k++){
+    if(!S.kd.length){lose('Se acabó el tiempo de campaña: el mazo de Conocimientos se agotó.');save();render();return showEnd()}
+    const c=S.kd.pop();
+    if(c==='SISMO'){S.ri++;const s=S.fd.shift();S.fx.push(s);place(s,3,new Set());S.fd.push(...shuf(S.fx));S.fx=[];S.kx.push(c);sis.push(s);log(`Sismo: ${SM[s].n} recibe 3 conos y el ritmo sube a ${rate()}.`,'bad');if(S.over){save();render();return showEnd()}}
+    else{p.hand.push(c);got.push(c)}
+  }
+  const after=()=>{
+    const inf=[];
+    for(let k=0;k<rate();k++){
+      if(!S.fd.length){S.fd=shuf(S.fx);S.fx=[]}
+      const s=S.fd.pop();S.fx.push(s);place(s,1,new Set());inf.push(s);if(S.over)break;
+    }
+    if(S.over){save();render();return showEnd()}
+    log(`Nuevos riesgos: ${inf.map(s=>SM[s].n).join(', ')}.`);
+    const prev=p;S.cur=(S.cur+1)%S.players.length;S.act=4;S.shared=0;S.turn++;save();render();
+    const nx=cp();
+    modal(`<h3>Fin del turno de ${esc(prev.n)}</h3>
+      <p class="lbl">Cartas robadas</p><div class="hand">${got.map(cardHTML).join('')||'<span class="lbl">Ninguna</span>'}</div>
+      ${sis.length?`<p><b class="cF">Sismo</b> en ${sis.map(s=>SM[s].n).join(', ')}: +3 conos y el ritmo sube a ${rate()} por turno.</p>`:''}
+      <p class="lbl">Nuevos conos de riesgo</p><p>${inf.map(s=>`<b class="c${SM[s].z}">${SM[s].n}</b>`).join(' · ')}</p>
+      <p>Pasa el dispositivo a <b>${esc(nx.n)}</b>.</p>
+      <div class="list"><button class="btn pri" data-a="close">Soy ${esc(nx.n)}: empezar turno</button></div>`,true);
+  };
+  if(p.hand.length>7)discardFlow(p,after);else after();
+}
+function discardFlow(p,cb){
+  const draw=()=>modal(`<h3>Límite de 7 cartas</h3><p>${esc(p.n)}, descarta ${p.hand.length-7} carta(s). Toca la que quieras soltar.</p>
+    <div class="hand">${p.hand.map((c,i)=>cardHTML(c,'drop',i)).join('')}</div>`,true);
+  pend={drop:i=>{disc(p,p.hand[i]);if(p.hand.length>7)draw();else{closeModal(true);cb()}}};draw();
+}
+
+function ask(z,title,cb){
+  if(!S.qp[z].length)S.qp[z]=shuf([...Q[z].keys()]);
+  const qi=S.qp[z].pop(),row=Q[z][qi],a=row[1],e=row[5],opts=shuf(row.slice(1,5));
+  pend={opts,a,cb,q:row[0],e};
+  modal(`<span class="tag g${z}">${esc(title)} · ${Z[z].n}</span><h3 style="font-size:24px;margin-top:10px">${esc(row[0])}</h3>
+    <div class="list">${opts.map((o,i)=>`<button class="opt" data-a="ans" data-v="${i}">${esc(o)}</button>`).join('')}</div><div id="fb"></div>`,true);
+}
+function answer(v){
+  if(!pend||pend.done)return;pend.done=true;
+  const ok=pend.opts[v]===pend.a;
+  document.querySelectorAll('.opt').forEach((b,i)=>{b.disabled=true;if(pend.opts[i]===pend.a)b.classList.add('good');else if(i==v)b.classList.add('wrong')});
+  if(ok)S.ok++;else{S.bad++;S.miss.push([pend.q,pend.a,pend.e])}
+  $('fb').innerHTML=`<div class="fb"><b class="${ok?'ok':'bad'}">${ok?'Correcto.':'Incorrecto.'}</b> ${esc(pend.e)}</div><div class="list"><button class="btn pri" data-a="qdone">Continuar</button></div>`;
+  pend.ok=ok;$('fb').querySelector('button').focus();
+}
+
+function openStation(sid){
+  const s=SM[sid],p=cp(),here=p.pos===sid,c=S.cones[sid],a=S.act>0&&!S.over,acts=[];
+  const mates=S.players.filter((q,i)=>i!==S.cur&&q.pos===p.pos);
+  if(!here){
+    if(ADJ[p.pos].includes(sid))acts.push(['mv','Moverte aquí','1 acción']);
+    if(p.hand.includes(sid))acts.push(['dt',`Transferencia directa (descarta ${s.s})`,'1 acción']);
+    if(S.bases.includes(p.pos)&&S.bases.includes(sid))acts.push(['vb','Viajar entre campamentos','1 acción']);
+  }else{
+    if(c>0)acts.push(S.certs[s.z]?['tr',`Retirar los ${c} conos (certificado de ${Z[s.z].n})`,'1 acción']:['tr','Caracterizar riesgo: responder pregunta','1 acción']);
+    if(p.hand.includes(sid)&&!S.bases.includes(sid))acts.push(['bb',`Construir campamento (descarta ${s.s})`,'1 acción']);
+    if(S.bases.includes(sid))for(const z of 'FPM'){const n=p.hand.filter(h=>SM[h].z===z).length;if(!S.certs[z]&&n>=L().cert)acts.push(['ce:'+z,`Obtener certificado de ${Z[z].n}`,`${L().cert} cartas + desafío`])}
+    if(S.shared<2)mates.forEach(m=>{const i=S.players.indexOf(m);if(p.hand.length)acts.push(['gv:'+i,`Dar una carta a ${esc(m.n)}`,'1 acción']);if(m.hand.length)acts.push(['tk:'+i,`Pedir una carta a ${esc(m.n)}`,'1 acción'])});
+  }
+  const who=S.players.filter(q=>q.pos===sid).map(q=>`<span class="dot" style="background:${q.c};display:inline-block;vertical-align:-2px"></span> ${esc(q.n)}`).join(' &nbsp; ');
+  pend={act:k=>doAct(k,sid)};
+  modal(`<span class="tag g${s.z}">${Z[s.z].n}</span><h3>${s.n}</h3><p>${s.i}</p>
+    <p class="lbl">Conos de riesgo: <b>${c}/3</b>${S.bases.includes(sid)?' · Campamento':''}${who?' · En la casilla: '+who:''}</p>
+    ${a?(acts.length?`<div class="list">${acts.map(([k,t,cst])=>`<button class="btn" data-a="act" data-v="${k}">${t}<span>${cst}</span></button>`).join('')}</div>`:`<p class="lbl">No hay acciones disponibles en esta casilla para ${esc(p.n)}. Las casillas conectadas a tu posición aparecen resaltadas.</p>`):'<p class="lbl">Sin acciones restantes en este turno.</p>'}`);
+}
+function doAct(k,sid){
+  const p=cp(),s=SM[sid],[t,arg]=k.split(':');
+  if(t==='mv'){p.pos=sid;log(`${p.n} se mueve a ${s.n}.`);closeModal(true);spend()}
+  else if(t==='dt'){disc(p,sid);p.pos=sid;log(`${p.n} usa transferencia directa a ${s.n}.`);closeModal(true);spend()}
+  else if(t==='vb'){p.pos=sid;log(`${p.n} viaja entre campamentos a ${s.n}.`);closeModal(true);spend()}
+  else if(t==='bb'){disc(p,sid);S.bases.push(sid);log(`${p.n} construye un campamento en ${s.n}.`,'ok');closeModal(true);spend()}
+  else if(t==='tr'){
+    if(S.certs[s.z]){const n=unplace(sid,3);log(`${p.n} retira ${n} conos en ${s.n} gracias al certificado.`,'ok');closeModal(true);spend()}
+    else ask(s.z,'Caracterizar riesgo',ok=>{if(ok){unplace(sid,1);log(`${p.n} caracteriza un riesgo en ${s.n}.`,'ok')}else log(`${p.n} falla la caracterización en ${s.n}.`,'bad');spend()});
+  }
+  else if(t==='ce'){
+    ask(arg,'Desafío de certificación',ok=>{
+      if(ok){let n=L().cert;for(const h of [...p.hand]){if(n&&SM[h].z===arg){disc(p,h);n--}}S.certs[arg]=1;log(`¡${p.n} obtiene el certificado de ${Z[arg].n}!`,'ok');
+        if(S.certs.F&&S.certs.P&&S.certs.M){S.over={win:true,r:'El equipo obtuvo los tres certificados y el tajo cuenta con su mapeo estructural completo.'}}}
+      else log(`${p.n} no supera el desafío de ${Z[arg].n}; conserva sus cartas.`,'bad');
+      spend();
+    });
+  }
+  else if(t==='gv'||t==='tk'){
+    const o=S.players[+arg],from=t==='gv'?p:o,to=t==='gv'?o:p;
+    if(to.hand.length>=7){modal(`<h3>Mano llena</h3><p>${esc(to.n)} ya tiene 7 cartas. Que descarte o use cartas antes de recibir otra.</p><div class="list"><button class="btn pri" data-a="close">Entendido</button></div>`);return}
+    pend={pick:i=>{const c=from.hand.splice(i,1)[0];to.hand.push(c);S.shared++;log(`${from.n} entrega ${SM[c].n} a ${to.n}.`);closeModal(true);spend()}};
+    modal(`<h3>${t==='gv'?'Dar carta a '+esc(o.n):'Pedir carta a '+esc(o.n)}</h3><p class="lbl">Elige la carta de ${esc(from.n)}.</p><div class="hand">${from.hand.map((c,i)=>cardHTML(c,'pick',i)).join('')}</div>`);
+  }
+}
+
+function cardHTML(c,a='card',i){return `<button class="card b${SM[c].z}" data-a="${a}" data-v="${i??c}">${SM[c].s}<small>${Z[SM[c].z].n}</small></button>`}
+
+function boardSVG(){
+  const p=cp(),reach=new Set(S.over?[]:ADJ[p.pos]);
+  if(!S.over){p.hand.forEach(h=>reach.add(h));if(S.bases.includes(p.pos))S.bases.forEach(b=>reach.add(b));reach.delete(p.pos)}
+  let g=`<svg viewBox="0 0 360 470" role="img" aria-label="Tablero de juego">
+  <defs><pattern id="ct" width="360" height="470" patternUnits="userSpaceOnUse"><path d="M-10 70 C60 40 120 95 190 70 S300 30 370 60 M-10 230 C70 200 130 260 200 228 S310 190 370 220 M-10 395 C80 370 140 420 210 392 S300 360 370 385" fill="none" stroke="currentColor" stroke-opacity=".09" stroke-width="1.2"/></pattern></defs>
+  <rect width="360" height="150" class="zf" fill-opacity=".1"/><rect y="150" width="360" height="155" class="zp" fill-opacity=".11"/><rect y="305" width="360" height="165" class="zm" fill-opacity=".1"/>
+  <rect width="360" height="470" fill="url(#ct)" style="color:var(--ink)"/>
+  <path d="M120 0 L150 150" stroke="var(--zf)" stroke-width="2" stroke-opacity=".35" stroke-dasharray="1 0"/><path d="M126 30 l7 -2 M132 60 l7 -2 M138 90 l7 -2 M144 120 l7 -2" stroke="var(--zf)" stroke-opacity=".35" stroke-width="2"/>
+  <path d="M0 236 C120 228 240 244 360 236" stroke="var(--zp)" stroke-width="2" stroke-opacity=".45" fill="none"/><path d="M110 236 l-6 -9 M110 236 l6 -9 M250 240 l-6 -9 M250 240 l6 -9" stroke="var(--zp)" stroke-opacity=".45" stroke-width="2" fill="none"/>
+  <path d="M120 390 l24 -10 M132 385 l4 9 M240 455 l22 8 M251 459 l-3 9" stroke="var(--zm)" stroke-opacity=".5" stroke-width="2.4"/>
+  <g font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700" font-size="12" letter-spacing=".6">
+  <text x="10" y="16" class="zf" fill-opacity=".9">FALLAS Y FRACTURAS</text><text x="10" y="166" class="zp">PLIEGUES</text><text x="10" y="321" class="zm">MEDIDAS Y ESTEREOGRAFÍA</text></g>`;
+  ED.forEach(([a,b])=>{const A=SM[a],B=SM[b];g+=`<line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="var(--road)" stroke-width="7" stroke-linecap="round"/><line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="#fff" stroke-opacity=".7" stroke-width="1" stroke-dasharray="4 5"/>`});
+  ST.forEach(s=>{
+    const z=Z[s.z].k,r=reach.has(s.id),here=S.players.filter(q=>q.pos===s.id),fl=flash.includes(s.id);
+    g+=`<g data-a="st" data-v="${s.id}" style="cursor:pointer" role="button" aria-label="${s.n}">
+    <circle cx="${s.x}" cy="${s.y}" r="24" fill="transparent"/>
+    ${r?`<circle cx="${s.x}" cy="${s.y}" r="18" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="3 3" class="pulse"/>`:''}
+    ${fl?`<circle cx="${s.x}" cy="${s.y}" r="21" fill="none" stroke="var(--bad)" stroke-width="3"/>`:''}
+    <circle cx="${s.x}" cy="${s.y+2}" r="13" fill="#000" fill-opacity=".18"/><circle cx="${s.x}" cy="${s.y}" r="13" class="${z}" stroke="#fff" stroke-width="2"/><circle cx="${s.x}" cy="${s.y}" r="4.5" fill="#fff"/>
+    <text x="${s.x}" y="${s.y+27}" text-anchor="middle" font-family="Barlow, sans-serif" font-weight="600" font-size="10.5" fill="var(--ink)" stroke="var(--map)" stroke-width="3" paint-order="stroke">${s.s}</text>`;
+    for(let i=0;i<S.cones[s.id];i++){const cx=s.x+17+i*10,cy=s.y-6;g+=`<path d="M${cx} ${cy-13} L${cx+5.5} ${cy+1} L${cx-5.5} ${cy+1}Z" class="${z}" stroke="#fff" stroke-width="1"/><rect x="${cx-6.5}" y="${cy}" width="13" height="3" rx="1" fill="var(--ink)" fill-opacity=".6"/>`}
+    if(S.bases.includes(s.id))g+=`<path d="M${s.x+14} ${s.y+14} l7 -11 l7 11 z" fill="var(--ink)" stroke="var(--map)" stroke-width="1.5"/><path d="M${s.x+21} ${s.y+14} l-2 -4 h4z" fill="var(--map)"/>`;
+    here.forEach((q,i)=>{const px=s.x-18-(i>>1)*11,py=s.y-5+(i%2)*11,cur=q===p;g+=`<circle cx="${px}" cy="${py}" r="${cur?6.5:5}" fill="${q.c}" stroke="#fff" stroke-width="${cur?2.5:1.5}"/>`});
+    g+='</g>';
+  });
+  return g+'</svg>';
+}
+function render(){
+  if(!S){$('map').innerHTML=boardEmpty();$('strip').innerHTML='';$('panel').innerHTML='';return}
+  const p=cp(),l=L();
+  $('strip').innerHTML=`<div class="who"><span class="dot" style="background:${p.c}"></span>${esc(p.n)} <span class="lbl" style="font:500 14px Barlow,sans-serif">· turno ${S.turn}</span></div>
+   <div><span class="lbl">Acciones</span><div class="acts">${[0,1,2,3].map(i=>`<i class="${i<S.act?'on':''}"></i>`).join('')}</div></div>
+   ${S.over?'<button class="btn pri" data-a="result">Ver resultado</button>':'<button class="btn pri" data-a="end">Terminar turno</button>'}`;
+  $('map').innerHTML=boardSVG();flash=[];
+  $('panel').innerHTML=`<div class="box"><div class="stats">
+    <div class="stat"><span class="lbl">Colapsos</span><b>${S.col}/${l.maxCol}</b><div class="meter">${Array.from({length:l.maxCol},(_,i)=>`<i class="${i<S.col?'on':''}"></i>`).join('')}</div></div>
+    <div class="stat"><span class="lbl">Riesgos por turno</span><b>${rate()}</b></div>
+    <div class="stat"><span class="lbl">Mazo de conocimientos</span><b>${S.kd.length}</b></div></div>
+    <p class="lbl" style="margin:12px 0 6px">Certificados (${l.cert} cartas del mismo color en un campamento)</p>
+    <div class="certs">${'FPM'.split('').map(z=>`<div class="cert ${S.certs[z]?'on g'+z:''}">${Z[z].n}<br>${S.certs[z]?'Acreditado':'Pendiente'}</div>`).join('')}</div>
+    <p class="lbl" style="margin:10px 0 0">Conos disponibles: ${'FPM'.split('').map(z=>`<b class="c${z}">${S.sup[z]}</b>`).join(' · ')} · Nivel ${l.n}</p></div>
+   <div class="box"><h2>Mano de ${esc(p.n)}</h2><div class="hand">${p.hand.map(c=>cardHTML(c)).join('')||'<span class="lbl">Sin cartas</span>'}</div>
+    <p class="lbl" style="margin:10px 0 0">Toca una carta o una casilla para ver su ficha y tus acciones.</p></div>
+   <div class="box"><h2>Equipo</h2><div class="others">${S.players.map((q,i)=>`<div><span class="dot" style="background:${q.c};display:inline-block;vertical-align:-2px"></span> <b>${esc(q.n)}</b>${i===S.cur?' (en turno)':''} · ${SM[q.pos].s} · ${q.hand.map(c=>`<span class="c${SM[c].z}">${SM[c].s}</span>`).join(', ')||'sin cartas'}</div>`).join('')}</div></div>
+   <div class="box"><h2>Bitácora</h2><ul class="log">${S.log.slice(0,8).map(([t,c])=>`<li class="${c}">${esc(t)}</li>`).join('')}</ul>
+    <p class="lbl" style="margin:8px 0 0">Respuestas: ${S.ok} correctas · ${S.bad} incorrectas</p></div>`;
+}
+function boardEmpty(){return '<div style="padding:40px 20px;text-align:center" class="lbl">Configura una partida para empezar.</div>'}
+function showEnd(){
+  const w=S.over.win,tot=S.ok+S.bad;
+  modal(`<span class="tag ${w?'gM':'gF'}">${w?'Victoria':'Derrota'}</span><h3>${w?'¡Mapeo estructural completo!':'El tajo colapsó'}</h3><p>${esc(S.over.r)}</p>
+   <div class="stats"><div class="stat"><span class="lbl">Turnos</span><b>${S.turn}</b></div><div class="stat"><span class="lbl">Aciertos</span><b>${S.ok}/${tot}</b></div><div class="stat"><span class="lbl">Certificados</span><b>${S.certs.F+S.certs.P+S.certs.M}/3</b></div></div>
+   ${S.miss.length?`<h3 style="font-size:22px;margin-top:16px">Repaso de preguntas falladas</h3><div class="review">${S.miss.map(([q,a,e])=>`<div><b>${esc(q)}</b><br>Respuesta: ${esc(a)}<br><span class="lbl">${esc(e)}</span></div>`).join('')}</div>`:''}
+   <div class="list"><button class="btn pri" data-a="newgame">Jugar otra vez</button></div>`);
+}
+function setupScreen(){
+  let saved=null;try{saved=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  const names=Array.from({length:setupN},(_,i)=>$('n'+i)?.value||`Geólogo ${i+1}`);
+  modal(`<h3>Nueva campaña de mapeo</h3>
+   <p>Un tajo abierto necesita su mapeo estructural antes de diseñar los taludes. Cada cono es una estructura sin caracterizar. Trabajen en equipo para obtener los tres certificados antes de que el terreno colapse.</p>
+   <div class="field"><span class="lbl">Jugadores en este dispositivo</span><div class="seg">${[2,3,4].map(n=>`<button class="btn" data-a="setn" data-v="${n}" aria-pressed="${n===setupN}">${n}</button>`).join('')}</div></div>
+   ${names.map((n,i)=>`<label class="field"><span class="lbl">Jugador ${i+1}</span><input id="n${i}" maxlength="16" value="${esc(n)}"></label>`).join('')}
+   <div class="field"><span class="lbl">Nivel</span><div class="seg">${Object.entries(LV).map(([k,v])=>`<button class="btn" data-a="setlv" data-v="${k}" aria-pressed="${k===setupLv}">${v.n}</button>`).join('')}</div>
+   <span class="lbl">${setupLv==='intro'?'15–20 min · 4 cartas por certificado · 2 sismos · 5 colapsos permitidos':'25–35 min · 5 cartas por certificado · 3 sismos · 4 colapsos permitidos'}</span></div>
+   <div class="list"><button class="btn pri" data-a="start">Comenzar</button>${saved&&!saved.over&&!S?'<button class="btn" data-a="resume">Continuar partida guardada</button>':''}<button class="btn" data-a="rules">Cómo jugar</button></div>`,!S);
+}
+function rules(){
+  modal(`<h3>Cómo jugar</h3>
+  <p><b>Objetivo:</b> obtener los certificados de Fallas y fracturas, Pliegues, y Medidas y estereografía. Todos ganan o pierden juntos.</p>
+  <p><b>En tu turno</b> haces hasta 4 acciones. Al terminar robas 2 cartas de Conocimiento y aparecen nuevos conos de riesgo en el tablero.</p>
+  <ul class="rules">
+   <li><b>Moverte</b> a una casilla conectada por camino.</li>
+   <li><b>Transferencia directa:</b> descarta la carta de una casilla para ir allí.</li>
+   <li><b>Viajar entre campamentos:</b> de un campamento a otro.</li>
+   <li><b>Construir campamento:</b> descarta la carta de la casilla donde estás.</li>
+   <li><b>Caracterizar riesgo:</b> responde una pregunta del tema de la zona; si aciertas quitas 1 cono. Con el certificado del tema quitas todos los conos de la casilla sin pregunta.</li>
+   <li><b>Compartir conocimientos:</b> da o pide 1 carta a quien esté en tu misma casilla (máximo 2 por turno).</li>
+   <li><b>Obtener certificado:</b> en un campamento, con 4 cartas del mismo color (5 en nivel Estándar) y superando una pregunta desafío. Si fallas, conservas las cartas.</li></ul>
+  <p><b>Sismo:</b> sube el ritmo de riesgos, una casilla recibe 3 conos y los riesgos ya salidos vuelven arriba del mazo.</p>
+  <p><b>Colapso:</b> si una casilla con 3 conos recibe otro, colapsa y pasa 1 cono a cada casilla conectada (puede encadenarse).</p>
+  <p><b>Pierden si</b> se alcanza el límite de colapsos, se acaban los conos de un tema o el mazo de Conocimientos se vacía. Máximo 7 cartas en mano.</p>
+  <div class="list"><button class="btn pri" data-a="close">Entendido</button></div>`);
+}
+function qr(){
+  modal(`<h3>Comparte el juego</h3>${QR_SVG?`<div class="qr">${QR_SVG}</div><p class="url">${esc(QR_URL)}</p>
+   <p>Proyecta este código. Cada grupo lo escanea y juega en un solo celular, pasándolo por turnos.</p>
+   <div class="list"><button class="btn" data-a="copy">Copiar enlace</button></div>`:'<p>El código QR se añade al publicar el juego.</p>'}`);
+}
+function modal(h,lock=false){locked=lock;$('sheet').innerHTML=(lock?'':'<button class="x" data-a="close" aria-label="Cerrar">×</button>')+h;$('ov').classList.add('on');const f=$('sheet').querySelector('button:not(.x),input');f&&f.focus({preventScroll:true})}
+function closeModal(force){if(locked&&!force)return;$('ov').classList.remove('on');locked=false}
+
+const H={
+  st:d=>S&&openStation(d.v), card:d=>S&&openStation(d.v), act:d=>pend?.act?.(d.v),
+  ans:d=>answer(+d.v), qdone:()=>{const p=pend;closeModal(true);pend=null;p.cb(p.ok)},
+  drop:d=>pend?.drop?.(+d.v), pick:d=>pend?.pick?.(+d.v),
+  end:()=>{if(S&&!S.over)endTurn()}, result:()=>S?.over&&showEnd(), close:()=>closeModal(true), rules, qr, newgame:()=>{setupScreen()},
+  setn:d=>{setupN=+d.v;setupScreen()}, setlv:d=>{setupLv=d.v;setupScreen()},
+  start:()=>{const n=Array.from({length:setupN},(_,i)=>($('n'+i).value.trim()||`Geólogo ${i+1}`));closeModal(true);newGame(n,setupLv)},
+  resume:()=>{try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}closeModal(true);render()},
+  copy:async()=>{try{await navigator.clipboard.writeText(QR_URL);$('sheet').querySelector('[data-a=copy]').textContent='Enlace copiado'}catch(e){}}
+};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const f=H[b.dataset.a];if(f){e.preventDefault();f(b.dataset,b)}});
+$('ov').addEventListener('click',e=>{if(e.target===$('ov'))closeModal()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+render();setupScreen();
+}
+</script></body></html>
