@@ -64,6 +64,20 @@ header h1{font-size:32px;flex:1 1 220px}header h1 small{display:block;font:500 1
 .pulse{animation:pl 1.4s ease-in-out infinite}@keyframes pl{50%{opacity:.3}}
 .review{display:grid;gap:10px;margin-top:10px}.review div{background:var(--map);border-radius:10px;padding:10px;font-size:15px}
 .big3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px}.big3 b{display:block;font:700 28px 'Barlow Condensed',sans-serif}
+.board.shake{animation:shk .5s}.board.quake{animation:shk .45s 4}
+@keyframes shk{20%{transform:translate(-7px,2px)}40%{transform:translate(7px,-2px)}60%{transform:translate(-4px,1px)}80%{transform:translate(3px,0)}}
+.opt.wrong{animation:nope .4s}@keyframes nope{25%{transform:translateX(-9px)}50%{transform:translateX(9px)}75%{transform:translateX(-4px)}}
+.opt.good{animation:yes .5s}@keyframes yes{50%{transform:scale(1.03)}}
+.stars .pop,.medal.pop{display:inline-block;animation:pop .7s}@keyframes pop{0%{transform:scale(.2)}60%{transform:scale(1.7)}100%{transform:scale(1)}}
+.steps i.used{animation:usd .45s}@keyframes usd{from{opacity:1;transform:scale(1.6)}}
+.dash{animation:flow 2.4s linear infinite}@keyframes flow{to{stroke-dashoffset:-22}}
+.glow{animation:gl 1.5s ease-in-out infinite}@keyframes gl{50%{opacity:.08}}
+.node,.pawn{transform-box:fill-box;transform-origin:center;transition:transform .15s}
+g[data-a=st]:hover .node,g[data-a=st]:active .node{transform:scale(1.13)}
+#toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-160%);background:var(--ink);color:var(--bg);padding:12px 22px;border-radius:999px;font:700 21px 'Barlow Condensed',sans-serif;z-index:30;transition:transform .4s cubic-bezier(.2,1.5,.4,1);pointer-events:none;white-space:nowrap;box-shadow:0 8px 24px -8px #0008}
+#toast.on{transform:translate(-50%,0)}
+#fx{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:40}
+@media(prefers-reduced-motion:reduce){.board.shake,.board.quake,.dash,.glow,.opt.wrong,.opt.good,.stars .pop,.medal.pop,.steps i.used{animation:none}#toast{transition:none}}
 </style></head><body>
 <header><h1>Operación Estructural<small>Un juego sobre las rocas de una mina · de 1 a 4 personas</small></h1>
 <button class="btn" data-a="rules">Cómo jugar</button><button class="btn" data-a="qr">QR</button><button class="btn" data-a="newgame">Nueva partida</button></header>
@@ -71,6 +85,7 @@ header h1{font-size:32px;flex:1 1 220px}header h1 small{display:block;font:500 1
 <section class="board"><div class="strip" id="strip"></div><div id="map"></div></section><div class="box" id="here"></div>
 <aside class="col" id="panel"></aside>
 </main>
+<div id="toast" role="status" aria-live="polite"></div><canvas id="fx" aria-hidden="true"></canvas>
 <div class="ov" id="ov"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <script>
 {
@@ -139,7 +154,8 @@ const KEY='opest-v2';
 const $=id=>document.getElementById(id);
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
-let S=null,pend=null,locked=false,setupN=1,flash=[];
+let S=null,pend=null,locked=false,setupN=1,flash=[],A={},busy=false;
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches,T0=performance.now();
 const cp=()=>S.players[S.cur];
 const rate=t=>t<=Math.floor(S.T/2)?2:3;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -148,27 +164,27 @@ function log(t,c=''){S.log.unshift([t,c]);S.log.length=Math.min(S.log.length,30)
 function newGame(names){
   S={players:names.map((n,i)=>({n,c:PC[i],pos:'P2'})),cur:0,steps:STEPS,turn:1,T:TURNS[names.length],cones:{},stars:{F:0,P:0,M:0},med:{F:0,P:0,M:0},der:0,ok:0,bad:0,miss:[],log:[],over:null,qp:{F:[],P:[],M:[]}};
   ST.forEach(s=>S.cones[s.id]=0);
-  shuf(ST.map(s=>s.id).filter(i=>i!=='P2')).slice(0,4).forEach((id,k)=>S.cones[id]=[2,2,1,1][k]);
+  A.drops=[];shuf(ST.map(s=>s.id).filter(i=>i!=='P2')).slice(0,4).forEach((id,k)=>{S.cones[id]=[2,2,1,1][k];for(let j=0;j<S.cones[id];j++)A.drops.push([id,j])});
   log('Comienza la revisión de la mina.');
-  save();render();
+  save();render();toast('¡A revisar la mina!');
 }
 function addCone(id){
-  if(S.cones[id]>=3){S.der++;flash.push(id);log(`¡Derrumbe en ${SM[id].n}!`,'bad');if(S.der>=MAXD)end(false,`Hubo ${MAXD} derrumbes: la mina tuvo que cerrarse.`);return 'd'}
-  S.cones[id]++;return 'c';
+  if(S.cones[id]>=3){S.der++;flash.push(id);(A.der=A.der||[]).push(id);log(`¡Derrumbe en ${SM[id].n}!`,'bad');if(S.der>=MAXD)end(false,`Hubo ${MAXD} derrumbes: la mina tuvo que cerrarse.`);return 'd'}
+  S.cones[id]++;(A.drops=A.drops||[]).push([id,S.cones[id]-1]);return 'c';
 }
 function end(win,r){if(!S.over)S.over={win,r}}
-function spend(){S.steps--;save();render();if(S.over)return showEnd();if(S.steps<=0)setTimeout(endTurn,300)}
+function spend(){S.steps--;A.used=S.steps;save();render();if(S.over)return setTimeout(showEnd,RM?0:700);if(S.steps<=0)setTimeout(endTurn,RM?300:800)}
 
-function move(id){const p=cp();p.pos=id;log(`${p.n} camina a ${SM[id].n}.`);spend()}
+function move(id){const p=cp();A.move={pi:S.cur,from:p.pos,to:id};p.pos=id;log(`${p.n} camina a ${SM[id].n}.`);spend()}
 function check(){
   const p=cp(),s=SM[p.pos];
-  if(!S.cones[s.id]||S.steps<=0||S.over)return;
-  if(S.med[s.z]){const n=S.cones[s.id];S.cones[s.id]=0;log(`${p.n} asegura ${s.n} con la insignia (${n} conos).`,'ok');return spend()}
+  if(!S.cones[s.id]||S.steps<=0||S.over||busy)return;
+  if(S.med[s.z]){const n=S.cones[s.id];A.removed=[s.id,n,n];S.cones[s.id]=0;log(`${p.n} asegura ${s.n} con la insignia (${n} conos).`,'ok');return spend()}
   ask(s.z,ok=>{
-    if(ok){S.cones[s.id]--;S.stars[s.z]++;log(`${p.n} asegura un cono en ${s.n}.`,'ok');
-      if(S.stars[s.z]>=STARS&&!S.med[s.z]){S.med[s.z]=1;log(`¡Insignia de ${Z[s.z].n}!`,'ok');
-        if(S.med.F&&S.med.P&&S.med.M)end(true,'Ganaron las tres insignias: la mina es segura.');
-        else{spend();return medalMsg(s.z)}}}
+    if(ok){A.removed=[s.id,S.cones[s.id],1];A.star=[s.z,S.stars[s.z]];S.cones[s.id]--;S.stars[s.z]++;log(`${p.n} asegura un cono en ${s.n}.`,'ok');
+      if(S.stars[s.z]>=STARS&&!S.med[s.z]){S.med[s.z]=1;A.medal=s.z;confetti(140);log(`¡Insignia de ${Z[s.z].n}!`,'ok');
+        if(S.med.F&&S.med.P&&S.med.M){end(true,'Ganaron las tres insignias: la mina es segura.');setTimeout(()=>confetti(260),500)}
+        else{spend();return setTimeout(()=>medalMsg(s.z),RM?0:700)}}}
     else log(`${p.n} no acertó en ${s.n}.`,'bad');
     spend();
   });
@@ -176,20 +192,23 @@ function check(){
 function medalMsg(z){if(S.steps>0||S.over)modal(`<span class="tag g${z}">Insignia</span><h3>¡Ganaste la insignia de ${Z[z].n}!</h3><p>Desde ahora, en los lugares de este color puedes quitar todos los conos con un solo paso y sin pregunta.</p><div class="list"><button class="btn pri" data-a="close">Seguir</button></div>`)}
 
 function endTurn(){
-  if(!S||S.over)return;closeModal(true);
+  if(!S||S.over||busy)return;closeModal(true);busy=true;
   const t=S.turn,n=rate(t),got=[];
   for(let k=0;k<n;k++){const id=ST[Math.random()*ST.length|0].id;got.push([id,addCone(id)]);if(S.over)break}
-  if(S.over){save();render();return showEnd()}
-  if(S.turn>=S.T){end(false,'Se acabó el tiempo antes de conseguir las tres insignias.');save();render();return showEnd()}
+  const dw=RM?0:600+got.length*280;
+  if(S.over){A.quake=1;save();render();return setTimeout(()=>{busy=false;showEnd()},dw+700)}
+  if(S.turn>=S.T){end(false,'Se acabó el tiempo antes de conseguir las tres insignias.');save();render();return setTimeout(()=>{busy=false;showEnd()},dw)}
   log(`Nuevos conos en: ${got.map(([i])=>SM[i].n).join(', ')}.`);
-  S.turn++;S.cur=(S.cur+1)%S.players.length;S.steps=STEPS;save();render();
-  const quake=rate(S.turn)>rate(t),nx=cp(),multi=S.players.length>1;
-  modal(`<h3>Fin del turno</h3>
+  const quake=rate(t+1)>rate(t),wait=RM?0:500+got.length*280+(A.der?500:0);if(quake)A.quake=1;
+  render();if(quake)toast('¡Temblor!',1600);
+  S.turn++;S.cur=(S.cur+1)%S.players.length;S.steps=STEPS;save();
+  const nx=cp(),multi=S.players.length>1;
+  setTimeout(()=>{busy=false;render();modal(`<h3>Fin del turno</h3>
    <p>Aparecieron conos de peligro en:</p><p>${got.map(([i,r])=>`<b class="c${SM[i].z}">${SM[i].n}</b>${r==='d'?' <b class="cF">(¡derrumbe!)</b>':''}`).join(' · ')}</p>
    ${quake?'<p><b class="cF">¡Temblor!</b> Desde ahora aparecen 3 conos por turno.</p>':''}
    <p class="lbl">Turno ${S.turn} de ${S.T}</p>
    ${multi?`<p>Ahora juega <b>${esc(nx.n)}</b>. Pásale el celular.</p>`:''}
-   <div class="list"><button class="btn pri" data-a="close">${multi?'Soy '+esc(nx.n)+': empezar':'Seguir'}</button></div>`,true);
+   <div class="list"><button class="btn pri" data-a="nextturn">${multi?'Soy '+esc(nx.n)+': empezar':'Seguir'}</button></div>`,true)},wait);
 }
 
 function ask(z,cb){
@@ -203,7 +222,7 @@ function answer(v){
   if(!pend||pend.done)return;pend.done=true;const ok=pend.opts[v]===pend.a;
   document.querySelectorAll('.opt').forEach((b,i)=>{b.disabled=true;if(pend.opts[i]===pend.a)b.classList.add('good');else if(i==v)b.classList.add('wrong')});
   if(ok)S.ok++;else{S.bad++;S.miss.push([pend.q,pend.a,pend.e])}
-  pend.ok=ok;
+  pend.ok=ok;if(ok)confetti(40);
   $('fb').innerHTML=`<div class="fb"><b class="${ok?'ok':'bad'}">${ok?'¡Correcto!':'No era esa.'}</b> ${esc(pend.e)}</div><div class="list"><button class="btn pri" data-a="qdone">Continuar</button></div>`;
   $('fb').querySelector('button').focus();
 }
@@ -215,11 +234,36 @@ function info(id){
    <div class="list"><button class="btn pri" data-a="close">Cerrar</button></div>`);
 }
 function tapSpot(id){
-  if(!S)return;
+  if(!S||busy)return;
   if(!S.over&&S.steps>0&&ADJ[cp().pos].includes(id))return move(id);
   info(id);
 }
 
+function coneSVG(cx,cy){return `<path d="M${cx} ${cy-15} L${cx+6} ${cy+1} L${cx-6} ${cy+1}Z" fill="var(--cone)" stroke="#fff" stroke-width="1"/><path d="M${cx-3} ${cy-6} h6" stroke="#fff" stroke-width="2"/><rect x="${cx-7}" y="${cy}" width="14" height="3" rx="1" fill="var(--ink)" fill-opacity=".6"/>`}
+const NS='http://www.w3.org/2000/svg';
+function sv(svg,html){const g=document.createElementNS(NS,'g');g.innerHTML=html;svg.appendChild(g);return g}
+function bump(c){const b=document.querySelector('.board');if(RM||!b)return;b.classList.remove('shake','quake');void b.offsetWidth;b.classList.add(c);setTimeout(()=>b.classList.remove(c),c==='quake'?1900:550)}
+let tt;function toast(t,ms=1500){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),ms)}
+function runAnim(){
+  const a=A;A={};const svg=$('map').querySelector('svg');if(RM||!svg)return;
+  if(a.move){const el=svg.querySelector(`.pawn[data-p="${a.move.pi}"]`),F=SM[a.move.from],T=SM[a.move.to];
+    if(el){const dx=F.x-T.x,dy=F.y-T.y;el.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:`translate(${dx/2}px,${dy/2-16}px) scale(1.3)`},{transform:'translate(0,0)'}],{duration:620,easing:'ease-in-out'})}
+    const t=SM[a.move.to];for(let k=0;k<5;k++){const d=sv(svg,`<circle cx="${t.x-20}" cy="${t.y+8}" r="${2+Math.random()*2}" fill="#b9a27a" fill-opacity=".8"/>`);d.animate([{transform:'translate(0,0)',opacity:.9},{transform:`translate(${(Math.random()-.5)*26}px,${-6-Math.random()*10}px)`,opacity:0}],{duration:700,delay:520,fill:'both'}).onfinish=()=>d.remove()}}
+  (a.drops||[]).forEach(([id,i],k)=>{const el=svg.querySelector(`.cone[data-s="${id}"][data-i="${i}"]`);if(el)el.animate([{transform:'translateY(-110px) rotate(-25deg)',opacity:0},{transform:'translateY(0) rotate(0)',opacity:1,offset:.65},{transform:'translateY(-9px)',offset:.82},{transform:'translateY(0)'}],{duration:650,delay:k*280,fill:'backwards',easing:'ease-in'})});
+  (a.der||[]).forEach((id,k)=>{const s=SM[id],d=((a.drops||[]).length)*280+200+k*300;setTimeout(()=>{bump('shake');toast('¡Derrumbe en '+s.n+'!',1600)},d);
+    for(let j=0;j<9;j++){const r=sv(svg,`<path d="M${s.x} ${s.y} l${4+Math.random()*4} -3 l2 6 l-7 2z" fill="#6b5a45" stroke="#3a2f24" stroke-width=".6"/>`),ang=Math.random()*Math.PI*2,dist=20+Math.random()*30;
+      r.animate([{transform:'translate(0,0) rotate(0)',opacity:1},{transform:`translate(${Math.cos(ang)*dist}px,${Math.sin(ang)*dist+28}px) rotate(${Math.random()*360}deg)`,opacity:0}],{duration:900,delay:d,fill:'both',easing:'cubic-bezier(.2,.6,.4,1)'}).onfinish=()=>r.remove()}});
+  if(a.quake)bump('quake');
+  if(a.removed){const[id,old,n]=a.removed,s=SM[id];for(let j=0;j<n;j++){const i=old-1-j,cx=s.x+22+i*11,cy=s.y-4,gh=sv(svg,coneSVG(cx,cy));
+      gh.animate([{transform:'translate(0,0) rotate(0) scale(1)',opacity:1},{transform:`translate(${10+j*4}px,-46px) rotate(${30+j*10}deg) scale(.4)`,opacity:0}],{duration:750,delay:j*120,fill:'both',easing:'ease-out'}).onfinish=()=>gh.remove();
+      for(let k=0;k<6;k++){const sp=sv(svg,`<circle cx="${cx}" cy="${cy-6}" r="1.8" fill="#ffd23f"/>`),an=k/6*Math.PI*2;sp.animate([{transform:'translate(0,0)',opacity:1},{transform:`translate(${Math.cos(an)*18}px,${Math.sin(an)*18}px)`,opacity:0}],{duration:500,delay:j*120,fill:'both'}).onfinish=()=>sp.remove()}}
+    if(a.star){const t=sv(svg,`<text x="${s.x}" y="${s.y-26}" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="20" fill="#e8a600" stroke="var(--map)" stroke-width="3" paint-order="stroke">+1 ★</text>`);t.animate([{transform:'translateY(6px)',opacity:0},{transform:'translateY(-4px)',opacity:1,offset:.3},{transform:'translateY(-30px)',opacity:0}],{duration:1300,fill:'both'}).onfinish=()=>t.remove()}}
+}
+const P=[];let raf=0;
+function confetti(n){if(RM)return;const c=$('fx'),x=c.getContext('2d'),W=c.width=innerWidth,H=c.height=innerHeight,cs=['#cf3f35','#e0a21b','#2d68b0','#f07a1a','#12a39a','#8a5cf6'];
+  for(let i=0;i<n;i++)P.push({x:W/2+(Math.random()-.5)*W*.3,y:H*.35,vx:(Math.random()-.5)*14,vy:-6-Math.random()*10,r:Math.random()*6,s:4+Math.random()*5,c:cs[i%cs.length],l:90+Math.random()*50});
+  if(!raf)raf=requestAnimationFrame(function step(){x.clearRect(0,0,W,H);for(let i=P.length-1;i>=0;i--){const p=P[i];p.vy+=.35;p.vx*=.99;p.x+=p.vx;p.y+=p.vy;p.r+=.2;p.l--;if(p.l<0||p.y>H+20){P.splice(i,1);continue}
+    x.save();x.translate(p.x,p.y);x.rotate(p.r);x.fillStyle=p.c;x.fillRect(-p.s/2,-p.s/4,p.s,p.s/2);x.restore()}raf=P.length?requestAnimationFrame(step):(x.clearRect(0,0,W,H),0)})}
 function boardSVG(){
   const p=cp(),reach=new Set(S.over||S.steps<=0?[]:ADJ[p.pos]);
   let g=`<svg viewBox="0 0 360 452" role="img" aria-label="Tablero: mapa de la mina">
@@ -227,16 +271,17 @@ function boardSVG(){
   <path d="M-10 80 C60 50 120 105 190 80 S300 40 370 70 M-10 230 C70 200 130 260 200 228 S310 190 370 220 M-10 385 C80 360 140 410 210 382 S300 350 370 375" fill="none" stroke="var(--ink)" stroke-opacity=".08" stroke-width="1.2"/>
   <g font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700" font-size="13" letter-spacing=".5" stroke="var(--map)" stroke-width="3" paint-order="stroke">
   ${'FPM'.split('').map((z,i)=>`<text x="10" y="${[17,165,313][i]}" class="${Z[z].k}">${Z[z].n.toUpperCase()}${S.med[z]?' ✔':''}</text>`).join('')}</g>`;
-  ED.forEach(([a,b])=>{const A=SM[a],B=SM[b];g+=`<line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="var(--road)" stroke-width="8" stroke-linecap="round"/><line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="#fff" stroke-opacity=".7" stroke-width="1.2" stroke-dasharray="5 6"/>`});
+  ED.forEach(([a,b])=>{const A=SM[a],B=SM[b];g+=`<line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="var(--road)" stroke-width="8" stroke-linecap="round"/><line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="#fff" stroke-opacity=".7" stroke-width="1.2" stroke-dasharray="5 6" class="dash"/>`});
+  if(!RM)g+=`<path id="ring" d="M60 50 L180 40 L300 50 L300 200 L300 350 L180 412 L60 350 L60 200 Z" fill="none"/><g><g transform="translate(-9 -6)"><rect x="0" y="2" width="12" height="9" rx="1.5" fill="#f2b705" stroke="#5a4500" stroke-width=".8"/><rect x="12" y="4" width="6" height="7" rx="1" fill="#e0a800" stroke="#5a4500" stroke-width=".8"/><rect x="13.5" y="5" width="3" height="2.5" fill="#bfe3ff"/><circle cx="3.5" cy="12" r="2" fill="#222"/><circle cx="14.5" cy="12" r="2" fill="#222"/></g><animateMotion dur="46s" repeatCount="indefinite" rotate="auto" begin="-${((performance.now()-T0)/1000%46).toFixed(2)}s"><mpath href="#ring"/></animateMotion></g>`;
   ST.forEach(s=>{
     const z=Z[s.z].k,r=reach.has(s.id),here=S.players.filter(q=>q.pos===s.id);
     g+=`<g data-a="st" data-v="${s.id}" style="cursor:pointer" role="button" aria-label="${s.n}"><circle cx="${s.x}" cy="${s.y}" r="28" fill="transparent"/>
     ${r?`<circle cx="${s.x}" cy="${s.y}" r="22" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-dasharray="4 4" class="pulse"/>`:''}
     ${flash.includes(s.id)?`<circle cx="${s.x}" cy="${s.y}" r="25" fill="none" stroke="var(--bad)" stroke-width="3"/>`:''}
-    <circle cx="${s.x}" cy="${s.y+2}" r="16" fill="#000" fill-opacity=".18"/><circle cx="${s.x}" cy="${s.y}" r="16" class="${z}" stroke="#fff" stroke-width="2.5"/><circle cx="${s.x}" cy="${s.y}" r="5.5" fill="#fff"/>
+    ${S.cones[s.id]?`<circle cx="${s.x}" cy="${s.y}" r="23" fill="var(--cone)" fill-opacity=".35" class="glow"/>`:''}<g class="node"><circle cx="${s.x}" cy="${s.y+2}" r="16" fill="#000" fill-opacity=".18"/><circle cx="${s.x}" cy="${s.y}" r="16" class="${z}" stroke="#fff" stroke-width="2.5"/><circle cx="${s.x}" cy="${s.y}" r="5.5" fill="#fff"/></g>
     <text x="${s.x}" y="${s.y+32}" text-anchor="middle" font-family="Barlow, sans-serif" font-weight="600" font-size="12.5" fill="var(--ink)" stroke="var(--map)" stroke-width="3.5" paint-order="stroke">${s.n}</text>`;
-    for(let i=0;i<S.cones[s.id];i++){const cx=s.x+22+i*11,cy=s.y-4;g+=`<path d="M${cx} ${cy-15} L${cx+6} ${cy+1} L${cx-6} ${cy+1}Z" fill="var(--cone)" stroke="#fff" stroke-width="1"/><path d="M${cx-3} ${cy-6} h6" stroke="#fff" stroke-width="2"/><rect x="${cx-7}" y="${cy}" width="14" height="3" rx="1" fill="var(--ink)" fill-opacity=".6"/>`}
-    here.forEach((q,i)=>{const cur=q===p,px=s.x-24-(i>>1)*13,py=s.y-6+(i%2)*13;g+=`<circle cx="${px}" cy="${py}" r="${cur?8:6}" fill="${q.c}" stroke="#fff" stroke-width="${cur?3:2}"/>`});
+    for(let i=0;i<S.cones[s.id];i++){const cx=s.x+22+i*11,cy=s.y-4;g+=`<g class="cone" data-s="${s.id}" data-i="${i}">${coneSVG(cx,cy)}</g>`}
+    here.forEach((q,i)=>{const cur=q===p,px=s.x-24-(i>>1)*13,py=s.y-6+(i%2)*13;g+=`<g class="pawn" data-p="${S.players.indexOf(q)}"><ellipse cx="${px}" cy="${py+8}" rx="6" ry="2" fill="#000" fill-opacity=".25"/><circle cx="${px}" cy="${py}" r="${cur?8:6}" fill="${q.c}" stroke="#fff" stroke-width="${cur?3:2}"/><circle cx="${px-2}" cy="${py-2.5}" r="${cur?2.2:1.6}" fill="#fff" fill-opacity=".7"/></g>`});
     g+='</g>';
   });
   return g+'</svg>';
@@ -245,7 +290,7 @@ function render(){
   if(!S){$('strip').innerHTML='';$('map').innerHTML='<div style="padding:40px 20px;text-align:center" class="lbl">Elige cuántas personas juegan para empezar.</div>';$('here').innerHTML='';$('panel').innerHTML='';return}
   const p=cp(),s=SM[p.pos],c=S.cones[s.id],multi=S.players.length>1;
   $('strip').innerHTML=`<div class="who">${multi?`<span class="dot" style="background:${p.c}"></span>${esc(p.n)}`:'Tu turno'} <small>· turno ${S.turn} de ${S.T}</small></div>
-   <div><span class="lbl">Pasos</span><div class="steps">${[0,1,2].map(i=>`<i class="${i<S.steps?'on':''}"></i>`).join('')}</div></div>
+   <div><span class="lbl">Pasos</span><div class="steps">${[0,1,2].map(i=>`<i class="${i<S.steps?'on':''}${i===A.used?' used':''}"></i>`).join('')}</div></div>
    ${S.over?'<button class="btn pri" data-a="result">Ver resultado</button>':'<button class="btn" data-a="end">Terminar turno</button>'}`;
   $('map').innerHTML=boardSVG();flash=[];
   let act='';
@@ -255,13 +300,14 @@ function render(){
   else act='<p class="lbl" style="margin:0">Aquí no hay peligro. Toca un círculo con borde punteado para caminar hacia los conos naranjas.</p>';
   $('here').innerHTML=`<span class="tag g${s.z}">${Z[s.z].n}</span><h2 style="margin-top:6px">Estás en: ${s.n}</h2><p style="margin:4px 0 12px">${s.i}</p>${act}`;
   $('panel').innerHTML=`<div class="box"><h2>Progreso del equipo</h2><p class="lbl" style="margin:0 0 10px">Cada respuesta correcta vale 1 estrella. Con ${STARS} estrellas de un color ganas su insignia. ¡Consigue las tres!</p>
-   <div class="prog">${'FPM'.split('').map(z=>`<div class="row"><b class="c${z}">${Z[z].n}</b><span class="stars c${z}">${[0,1,2].map(i=>`<span class="${i<S.stars[z]?'':'off'}">★</span>`).join('')}</span><span class="medal ${S.med[z]?'on g'+z:''}">${S.med[z]?'✔ Insignia':'Pendiente'}</span></div>`).join('')}</div>
+   <div class="prog">${'FPM'.split('').map(z=>`<div class="row"><b class="c${z}">${Z[z].n}</b><span class="stars c${z}">${[0,1,2].map(i=>`<span class="${i<S.stars[z]?'':'off'}${A.star&&A.star[0]===z&&A.star[1]===i?' pop':''}">★</span>`).join('')}</span><span class="medal ${S.med[z]?'on g'+z:''}${A.medal===z?' pop':''}">${S.med[z]?'✔ Insignia':'Pendiente'}</span></div>`).join('')}</div>
    <div class="row" style="margin-top:14px"><div><span class="lbl">Derrumbes (si llegan a ${MAXD}, pierden)</span><div class="meter">${Array.from({length:MAXD},(_,i)=>`<i class="${i<S.der?'on':''}"></i>`).join('')}</div></div>
    <div><span class="lbl">Conos nuevos por turno</span><br><b style="font-size:22px">${rate(S.turn)}</b></div></div></div>
    <div class="box"><h2>Qué pasó</h2><ul class="log">${S.log.slice(0,5).map(([t,c])=>`<li class="${c}">${esc(t)}</li>`).join('')}</ul></div>`;
+  runAnim();
 }
 function showEnd(){
-  const w=S.over.win,tot=S.ok+S.bad;
+  const w=S.over.win,tot=S.ok+S.bad;if(w)confetti(220);else bump('quake');
   modal(`<span class="tag ${w?'gM':'gF'}">${w?'¡Ganaron!':'Perdieron'}</span><h3>${w?'¡La mina es segura!':'Esta vez la mina no resistió'}</h3><p>${esc(S.over.r)}</p>
    <div class="big3"><div><span class="lbl">Turnos</span><b>${S.turn}</b></div><div><span class="lbl">Aciertos</span><b>${S.ok}/${tot}</b></div><div><span class="lbl">Insignias</span><b>${S.med.F+S.med.P+S.med.M}/3</b></div></div>
    ${S.miss.length?`<h3 style="font-size:22px;margin-top:16px">Para aprender: las que fallaste</h3><div class="review">${S.miss.map(([q,a,e])=>`<div><b>${esc(q)}</b><br>Respuesta: ${esc(a)}<br><span class="lbl">${esc(e)}</span></div>`).join('')}</div>`:''}
@@ -286,6 +332,7 @@ function modal(h,lock=false){locked=lock;$('sheet').innerHTML=(lock?'':'<button 
 function closeModal(force){if(locked&&!force)return;$('ov').classList.remove('on');locked=false}
 const H={
   st:d=>tapSpot(d.v), check, ans:d=>answer(+d.v), qdone:()=>{const p=pend;pend=null;closeModal(true);p.cb(p.ok)},
+  nextturn:()=>{closeModal(true);toast(S.players.length>1?`Turno ${S.turn} · ${cp().n}`:`Turno ${S.turn} de ${S.T}`)},
   end:()=>{if(S&&!S.over)endTurn()}, result:()=>S?.over&&showEnd(), close:()=>closeModal(true), rules, qr, newgame:()=>setupScreen(),
   setn:d=>{setupN=+d.v;setupScreen()},
   start:()=>{const n=Array.from({length:setupN},(_,i)=>($('n'+i)?.value.trim()||`Jugador ${i+1}`));closeModal(true);newGame(n)},
